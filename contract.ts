@@ -24,8 +24,8 @@ export type Settings = Static<typeof Settings>;
 
 /** What applies until someone changes it: nothing is compacted. */
 export const FIRST: Settings = {
-	turn: { on: false, tokens: 200_000, except: [] },
-	idle: { on: false, tokens: 100_000, seconds: 3_600, except: [] },
+	turn: { on: false, tokens: 500_000, except: [] },
+	idle: { on: false, tokens: 200_000, seconds: 3_600, except: [] },
 };
 
 export const AutoCompactKind = autoCompactPlugin.thing("settings", {
