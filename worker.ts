@@ -1,6 +1,7 @@
 // A session's worker: as a run ends, compacts the conversation, or leaves a Durable task that sleeps until the
 // conversation has been idle long enough. The task looks at everything again when it wakes, so a setting changed
-// meanwhile counts, and it survives a restart of Pi. Durable's own compaction does the work, as `/compact` does.
+// meanwhile counts, and it survives a restart of Pi. Durable's own compaction does the work, as `/compact` does, with a
+// summary read from the prompt cache where that still holds the conversation (`summary.ts`).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -11,7 +12,9 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
+	CompactionTask,
 	type ContextView,
 	type Conversation,
 	type ConversationId,
@@ -25,11 +28,13 @@ import {
 import {
 	HarnessPlugins,
 	type HeldThing,
+	type InterfaceHeld,
 	SessionHarness,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { AutoCompactKind, type Settings } from "./contract.ts";
 import { autoCompactPlugin } from "./plugin.ts";
+import { cachedSummary } from "./summary.ts";
 
 type IdleInput = { readonly until: number };
 type IdleState = { phase: "wait" };
@@ -42,7 +47,19 @@ export default defineFacet((host) => {
 			held = things.at(-1);
 			return {};
 		});
+		let providers: readonly InterfaceHeld<typeof ModelProvider>[] = [];
+		thingHarness(self, ModelProvider, (things) => {
+			providers = things;
+			return {};
+		});
 		const harness = self.registry(SessionHarness);
+		const since = Date.now();
+		/** The conversations this plugin is compacting: another compaction keeps Durable's summary. */
+		const ours = new Set<ConversationId>();
+		const compact = async (conversation: Conversation, context: Context) => {
+			ours.add(conversation.id);
+			await conversation.compact(undefined, context);
+		};
 
 		/** Rule `name`, when it is on for the conversation's model and the context is above its size. */
 		const applying = async <Name extends keyof Settings>(
@@ -75,7 +92,7 @@ export default defineFacet((host) => {
 					// Its own end arms the next wait.
 					const busy = now?.run !== undefined || now?.compactions !== undefined;
 					if (!busy && (await applying("idle", conversation, context)) !== undefined)
-						await conversation.compact(undefined, context);
+						await compact(conversation, context);
 					await runtime.commit(
 						() => ({ status: "terminal", outcome: { status: "completed", result: null } }),
 						context,
@@ -97,7 +114,7 @@ export default defineFacet((host) => {
 				if (task.kind === Idle.definition.name && task.conversationId === id)
 					await durable.abortTask(task.id, context);
 			if (end.kind === "answered" && (await applying("turn", conversation, context)) !== undefined) {
-				if ((await live(id, context))?.compactions === undefined) await conversation.compact(undefined, context);
+				if ((await live(id, context))?.compactions === undefined) await compact(conversation, context);
 				return;
 			}
 			const idle = await applying("idle", conversation, context);
@@ -125,6 +142,19 @@ export default defineFacet((host) => {
 								if (harness.value?.closing === false)
 									reportError("auto-compact: a finished run was not looked at", error, BACKGROUND_CONTEXT);
 							});
+						},
+					}),
+					hook(CompactionTask, {
+						beforeCompact: async ({ reason, instructions }, api, context) => {
+							if (reason !== "manual" || instructions !== undefined || !ours.delete(api.conversationId))
+								return undefined;
+							const { durable } = harness.value!;
+							const conversation = (await durable.conversation(api.conversationId, context))!;
+							const settings = (id: string) =>
+								providers.find(({ thing }) => thing === id)?.ref.promptCache.value;
+							// None: Durable makes its own.
+							const summary = await cachedSummary({ durable, conversation, settings, since }, api, context);
+							return summary === undefined ? undefined : { kind: "summary", summary };
 						},
 					}),
 				],

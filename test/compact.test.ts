@@ -33,6 +33,7 @@ import {
 	CompactionEntry,
 	fauxAssistantMessage,
 	fauxText,
+	fauxToolCall,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { HeldThing } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -196,5 +197,81 @@ it("does not compact once the rule was turned off during the wait", async () => 
 	await configure({ idle: { on: false } });
 	await sleep(3_000);
 	assert.equal(await compactions(), 0);
+	assert.deepEqual(h.errors, []);
+});
+
+/** Scripts the model, which caches prompts for `ttl` seconds; what each request held. */
+function caching(ttl: number): { texts: string[]; cached: () => Promise<number> } {
+	const texts: string[] = [];
+	h.respond(
+		Array.from({ length: 20 }, () => (request, _options, _state, model) => {
+			// The harness's own model: its definition can't be given to `testHarness`.
+			Object.assign(model, { promptCache: { short: ttl } });
+			const last = request.messages.at(-1)!;
+			texts.push(JSON.stringify(last.content));
+			return fauxAssistantMessage([
+				fauxText(texts.at(-1)!.includes("Summarize our conversation") ? "OUR SUMMARY" : "Fine."),
+			]);
+		}),
+	);
+	return {
+		texts,
+		cached: async () => {
+			const { models } = await (await h.harness(context)).durable.usage(context);
+			return Object.values(models).reduce((sum, { cacheRead }) => sum + cacheRead, 0);
+		},
+	};
+}
+
+/** The text the newest compaction left. */
+async function summary(): Promise<string> {
+	const { durable } = await h.harness(context);
+	const main = (await durable.conversation(ROOT_CONVERSATION_ID, context))!;
+	const { items } = await main.entries({}, 100, undefined, context);
+	return JSON.stringify(items.find(({ kind }) => kind === CompactionEntry.kind)!.model);
+}
+
+it("reads the summary from the prompt cache while the conversation is in it", async () => {
+	const model = caching(300);
+	await configure({ idle: { on: true, tokens: 45_000, seconds: 1 } });
+	await ask(LONG);
+	await ask(LONG);
+	const before = await model.cached();
+	await compacted(1);
+	assert.match(await summary(), /OUR SUMMARY/);
+	assert.match(model.texts.at(-1)!, /Summarize our conversation/);
+	// Both long messages came from the cache.
+	assert.ok((await model.cached()) - before > 45_000, `${(await model.cached()) - before} tokens cached`);
+	assert.deepEqual(h.errors, []);
+});
+
+it("leaves the summary to Durable once the cache has expired", async () => {
+	const model = caching(1);
+	await configure({ idle: { on: true, tokens: 45_000, seconds: 3 } });
+	await ask(LONG);
+	await ask(LONG);
+	await compacted(1);
+	assert.doesNotMatch(await summary(), /OUR SUMMARY/);
+	assert.match(model.texts.at(-1)!, /<conversation>/);
+	assert.deepEqual(h.errors, []);
+});
+
+it("leaves the summary to Durable when the model calls a tool instead", async () => {
+	await configure({ turn: { on: true, tokens: 45_000 } });
+	let asked = 0;
+	h.respond(
+		Array.from({ length: 20 }, () => (request, _options, _state, model) => {
+			Object.assign(model, { promptCache: { short: 300 } });
+			if (!JSON.stringify(request.messages.at(-1)).includes("Summarize our conversation"))
+				return fauxAssistantMessage([fauxText("Fine.")]);
+			asked++;
+			return fauxAssistantMessage([fauxToolCall("codemode", { code: "return 1" })], { stopReason: "toolUse" });
+		}),
+	);
+	await ask(LONG);
+	await ask(LONG);
+	await compacted(1);
+	assert.equal(asked, 1);
+	assert.match(await summary(), /Fine\./);
 	assert.deepEqual(h.errors, []);
 });

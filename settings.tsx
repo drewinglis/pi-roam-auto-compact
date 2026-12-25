@@ -20,7 +20,7 @@ import { messages } from "./messages.ts";
 export const SETTINGS_READ = ["settings"] as const;
 
 const TOKENS = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750].map((k) => k * 1_000);
-const WAITS = [1, 5, 10, 15, 30, 45, 60, 120, 240, 480, 1_440].map((minutes) => minutes * 60);
+const WAITS = [1, 4, 10, 15, 20, 25, 30, 45, 60, 120, 240, 480, 1_440].map((minutes) => minutes * 60);
 
 export function AutoCompactSettings({
 	workspace,

@@ -16,7 +16,8 @@ export const messages = autoCompactPlugin.messages({
 		turnLine: "As soon as the agent has answered.",
 		idle: "When idle",
 		idleSwitch: "Compact idle sessions",
-		idleLine: "As soon as a session has been idle this long, without waiting for your next message.",
+		idleLine:
+			"As soon as a session has been idle this long, without waiting for your next message. Up to 25 minutes, a large context is usually still cached, which makes the summary cheaper.",
 		wait: "Idle for",
 		above: "When the context is above",
 		models: "Models",
