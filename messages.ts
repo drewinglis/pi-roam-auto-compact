@@ -16,7 +16,7 @@ export const messages = autoCompactPlugin.messages({
 		turnLine: "As soon as the agent has answered.",
 		idle: "When idle",
 		idleSwitch: "Compact idle sessions",
-		idleLine: "Once nothing has run for a while. Applies from a session's next turn.",
+		idleLine: "As soon as a session has been idle this long, without waiting for your next message.",
 		wait: "Idle for",
 		above: "When the context is above",
 		models: "Models",
