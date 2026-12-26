@@ -109,7 +109,8 @@ export function cacheLives(
 	since: number,
 	now: number,
 ): boolean {
-	if (last.provider !== model.provider || last.model !== model.id) return false;
+	// Not by `provider`: an answer names the API's provider (`anthropic`), a session's model the model provider's id.
+	if (last.api !== model.api || last.model !== model.id) return false;
 	const ttl = getPromptCacheTtlMs(model, { cacheRetention: retention });
 	if (ttl === undefined) return false;
 	const age = now - last.timestamp;
