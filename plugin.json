@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "drewinglis.auto-compact",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Auto compaction",
 	"description": "Compacts a session's context after a turn, or once the session has been idle for a while, when it is above a size you choose. Both can be turned off per model.",
 	"icon": "compress",

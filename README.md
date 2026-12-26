@@ -21,8 +21,9 @@ Pi Roam's own summary sends the conversation as new text. While the conversation
 this plugin repeats the last request instead and asks for the summary after it, so nearly all of it is read from the
 cache. After a turn it nearly always is. For an idle session it depends on the time you pick:
 
-- Up to 4 minutes: Anthropic's cache entries live for 5 minutes.
-- Up to 25 minutes, the default: only while Pi keeps the entry warm. It does for up to half an hour, where that is likely to
+- Up to 4 minutes, or 55 with **Cache retention** at Long in the model provider's settings: Anthropic's cache entries live
+  for 5 minutes, or an hour.
+- Up to 25 minutes, the default: with Short retention, only while Pi keeps the entry warm. It does for up to half an hour, where that is likely to
   save money, with **Keep cache warm** on in the model provider's settings. At 200,000 tokens that covers Fable, Opus from 4.6
   and Sonnet from 5.5, not Haiku.
 - Longer, or after a restart of Pi: rarely.
